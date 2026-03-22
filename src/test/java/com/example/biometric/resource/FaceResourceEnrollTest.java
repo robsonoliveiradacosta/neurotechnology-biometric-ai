@@ -21,20 +21,21 @@ class FaceResourceEnrollTest {
     @Test
     void enroll_withSingleImage_returns201() {
         when(service.enroll(any(EnrollRequest.class)))
-                .thenReturn(new EnrollResponse("Enrollment successful. Subject ID: abc-123"));
+                .thenReturn(new EnrollResponse("abc-123", "Enrollment successful. Subject ID: abc-123"));
 
         given()
                 .multiPart("images", "face.jpg", new byte[]{0x00}, "application/octet-stream")
                 .when().post("/v1/faces/enroll")
                 .then()
                 .statusCode(201)
+                .body("uuid", equalTo("abc-123"))
                 .body("message", equalTo("Enrollment successful. Subject ID: abc-123"));
     }
 
     @Test
     void enroll_withMultipleImages_callsServiceOnce() {
         when(service.enroll(any(EnrollRequest.class)))
-                .thenReturn(new EnrollResponse("Enrollment successful. Subject ID: abc-123"));
+                .thenReturn(new EnrollResponse("abc-123", "Enrollment successful. Subject ID: abc-123"));
 
         given()
                 .multiPart("images", "face1.jpg", new byte[]{0x00}, "application/octet-stream")
@@ -49,7 +50,7 @@ class FaceResourceEnrollTest {
     @Test
     void enroll_responseIsJson() {
         when(service.enroll(any(EnrollRequest.class)))
-                .thenReturn(new EnrollResponse("ok"));
+                .thenReturn(new EnrollResponse("uuid-1", "ok"));
 
         given()
                 .multiPart("images", "face.jpg", new byte[]{0x00}, "application/octet-stream")

@@ -24,7 +24,7 @@ class FaceResourceIdentifyTest {
     @Test
     void identify_withValidImage_returns200() {
         when(service.identify(any(ImageRequest.class)))
-                .thenReturn(List.of(new IdentifyResponse("subject-1", 48000)));
+                .thenReturn(List.of(new IdentifyResponse("subject-1", 48000, List.of())));
 
         given()
                 .multiPart("image", "face.jpg", new byte[]{0x00}, "application/octet-stream")
@@ -36,7 +36,8 @@ class FaceResourceIdentifyTest {
     @Test
     void identify_returnsCorrectJsonShape() {
         when(service.identify(any(ImageRequest.class)))
-                .thenReturn(List.of(new IdentifyResponse("subject-1", 48000)));
+                .thenReturn(List.of(new IdentifyResponse("subject-1", 48000,
+                        List.of("http://localhost:9000/faces/2026/03/22/img.jpg"))));
 
         given()
                 .multiPart("image", "face.jpg", new byte[]{0x00}, "application/octet-stream")
@@ -44,7 +45,8 @@ class FaceResourceIdentifyTest {
                 .then()
                 .statusCode(200)
                 .body("[0].id", equalTo("subject-1"))
-                .body("[0].score", equalTo(48000));
+                .body("[0].score", equalTo(48000))
+                .body("[0].photos", hasSize(1));
     }
 
     @Test
@@ -64,9 +66,9 @@ class FaceResourceIdentifyTest {
     void identify_withMultipleMatches_returnsAll() {
         when(service.identify(any(ImageRequest.class)))
                 .thenReturn(List.of(
-                        new IdentifyResponse("subject-1", 48000),
-                        new IdentifyResponse("subject-2", 35000),
-                        new IdentifyResponse("subject-3", 21000)
+                        new IdentifyResponse("subject-1", 48000, List.of()),
+                        new IdentifyResponse("subject-2", 35000, List.of()),
+                        new IdentifyResponse("subject-3", 21000, List.of())
                 ));
 
         given()

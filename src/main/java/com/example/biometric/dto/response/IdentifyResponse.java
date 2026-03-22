@@ -1,4 +1,6 @@
 package com.example.biometric.dto.response;
 
-public record IdentifyResponse(String id, int score) {
+import java.util.List;
+
+public record IdentifyResponse(String id, int score, List<String> photos) {
 }
