@@ -4,6 +4,7 @@ import com.example.biometric.dto.request.EnrollRequest;
 import com.example.biometric.dto.request.ImageRequest;
 import com.example.biometric.dto.response.EnrollResponse;
 import com.example.biometric.dto.response.IdentifyResponse;
+import com.example.biometric.dto.response.MatchLevel;
 import com.neurotec.biometrics.*;
 import com.neurotec.biometrics.client.NBiometricClient;
 import com.neurotec.biometrics.client.NClusterBiometricConnection;
@@ -134,7 +135,7 @@ public class FaceService {
         for (NMatchingResult match : subject.getMatchingResults()) {
             logger.infof("Matched with ID: '%s' with score %d", match.getId(), match.getScore());
             List<String> photoUrls = facePersistenceService.findPhotoUrls(match.getId());
-            results.add(new IdentifyResponse(match.getId(), match.getScore(), photoUrls));
+            results.add(new IdentifyResponse(match.getId(), match.getScore(), MatchLevel.from(match.getScore()), photoUrls));
         }
         return results;
     }
