@@ -1,5 +1,6 @@
 package com.example.biometric.resource;
 
+import com.example.biometric.dto.request.EnrollRequest;
 import com.example.biometric.dto.request.ImageRequest;
 import com.example.biometric.service.FaceService;
 import jakarta.inject.Inject;
@@ -18,7 +19,7 @@ public class FaceResource {
     @Path("/enroll")
     @POST
     @Consumes(MediaType.MULTIPART_FORM_DATA)
-    public Response enroll(ImageRequest request) {
+    public Response enroll(EnrollRequest request) {
         return Response.status(Response.Status.CREATED).entity(service.enroll(request)).build();
     }
 

@@ -1,5 +1,6 @@
 package com.example.biometric.service;
 
+import com.example.biometric.dto.request.EnrollRequest;
 import com.example.biometric.dto.request.ImageRequest;
 import com.example.biometric.dto.response.EnrollResponse;
 import com.example.biometric.dto.response.IdentifyResponse;
@@ -28,16 +29,20 @@ public class FaceService {
     @ConfigProperty(name = "biometric.cluster.admin-port")
     int clusterAdminPort;
 
-    public EnrollResponse enroll(ImageRequest imageRequest) {
-        NFace face = null;
+    public EnrollResponse enroll(EnrollRequest enrollRequest) {
+        List<NFace> faces = new ArrayList<>();
         NClusterBiometricConnection connection = null;
         NBiometricTask task = null;
         try (var client = new NBiometricClient(); var subject = new NSubject()) {
             connection = buildConnection();
             client.getRemoteConnections().add(connection);
 
-            face = buildFace(imageRequest);
-            subject.getFaces().add(face);
+            for (var upload : enrollRequest.images()) {
+                var face = new NFace();
+                face.setFileName(upload.uploadedFile().toString());
+                subject.getFaces().add(face);
+                faces.add(face);
+            }
             subject.setId(UUID.randomUUID().toString());
 
             task = client.createTask(EnumSet.of(NBiometricOperation.ENROLL), subject);
@@ -47,7 +52,9 @@ public class FaceService {
         } catch (Exception e) {
             throw new RuntimeException(e);
         } finally {
-            disposeQuietly(task, connection, face);
+            if (task != null) task.dispose();
+            if (connection != null) connection.dispose();
+            faces.forEach(NFace::dispose);
         }
     }
 
