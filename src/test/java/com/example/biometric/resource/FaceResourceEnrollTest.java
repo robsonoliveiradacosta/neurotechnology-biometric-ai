@@ -1,0 +1,82 @@
+package com.example.biometric.resource;
+
+import com.example.biometric.dto.request.EnrollRequest;
+import com.example.biometric.dto.response.EnrollResponse;
+import com.example.biometric.service.FaceService;
+import io.quarkus.test.InjectMock;
+import io.quarkus.test.junit.QuarkusTest;
+import org.junit.jupiter.api.Test;
+
+import static io.restassured.RestAssured.given;
+import static org.hamcrest.Matchers.*;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.*;
+
+@QuarkusTest
+class FaceResourceEnrollTest {
+
+    @InjectMock
+    FaceService service;
+
+    @Test
+    void enroll_withSingleImage_returns201() {
+        when(service.enroll(any(EnrollRequest.class)))
+                .thenReturn(new EnrollResponse("Enrollment successful. Subject ID: abc-123"));
+
+        given()
+                .multiPart("images", "face.jpg", new byte[]{0x00}, "application/octet-stream")
+                .when().post("/v1/faces/enroll")
+                .then()
+                .statusCode(201)
+                .body("message", equalTo("Enrollment successful. Subject ID: abc-123"));
+    }
+
+    @Test
+    void enroll_withMultipleImages_callsServiceOnce() {
+        when(service.enroll(any(EnrollRequest.class)))
+                .thenReturn(new EnrollResponse("Enrollment successful. Subject ID: abc-123"));
+
+        given()
+                .multiPart("images", "face1.jpg", new byte[]{0x00}, "application/octet-stream")
+                .multiPart("images", "face2.jpg", new byte[]{0x01}, "application/octet-stream")
+                .when().post("/v1/faces/enroll")
+                .then()
+                .statusCode(201);
+
+        verify(service, times(1)).enroll(any(EnrollRequest.class));
+    }
+
+    @Test
+    void enroll_responseIsJson() {
+        when(service.enroll(any(EnrollRequest.class)))
+                .thenReturn(new EnrollResponse("ok"));
+
+        given()
+                .multiPart("images", "face.jpg", new byte[]{0x00}, "application/octet-stream")
+                .when().post("/v1/faces/enroll")
+                .then()
+                .statusCode(201)
+                .contentType(containsString("application/json"));
+    }
+
+    @Test
+    void enroll_withNoImagePart_returns400() {
+        given()
+                .contentType("multipart/form-data")
+                .when().post("/v1/faces/enroll")
+                .then()
+                .statusCode(400);
+    }
+
+    @Test
+    void enroll_whenServiceThrows_returns500() {
+        when(service.enroll(any(EnrollRequest.class)))
+                .thenThrow(new RuntimeException("cluster unreachable"));
+
+        given()
+                .multiPart("images", "face.jpg", new byte[]{0x00}, "application/octet-stream")
+                .when().post("/v1/faces/enroll")
+                .then()
+                .statusCode(500);
+    }
+}
