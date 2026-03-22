@@ -158,8 +158,8 @@ Adicionar `docker-compose.yml` na raiz do projeto com os serviços:
 
 | Serviço | Imagem | Portas | Volumes |
 |---------|--------|--------|---------|
-| `minio` | `minio/minio` | `9000:9000`, `9001:9001` | `minio-data:/data` |
-| `postgres` | `postgres:16` | `5432:5432` | `postgres-data:/var/lib/postgresql/data` |
+| `minio` | `minio/minio:RELEASE.2025-09-07T16-13-09Z` | `9000:9000`, `9001:9001` | `minio-data:/data` |
+| `postgres` | `postgres:18.3-alpine3.23` | `5432:5432` | `postgres-data:/var/lib/postgresql/data` |
 
 ---
 
