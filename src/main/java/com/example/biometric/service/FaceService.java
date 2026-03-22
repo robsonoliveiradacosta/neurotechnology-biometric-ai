@@ -34,6 +34,9 @@ public class FaceService {
     @ConfigProperty(name = "biometric.cluster.admin-port")
     int clusterAdminPort;
 
+    @ConfigProperty(name = "biometric.matching.threshold", defaultValue = "48")
+    int matchingThreshold;
+
     public EnrollResponse enroll(EnrollRequest enrollRequest) {
         List<NFace> nFaces = new ArrayList<>();
         NClusterBiometricConnection connection = null;
@@ -95,6 +98,7 @@ public class FaceService {
         NBiometricTask task = null;
         try (var client = new NBiometricClient(); var subject = new NSubject()) {
             connection = buildConnection();
+            client.setMatchingThreshold(matchingThreshold);
             client.getRemoteConnections().add(connection);
 
             face = buildFace(imageRequest);
