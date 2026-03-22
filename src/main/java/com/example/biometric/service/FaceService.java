@@ -2,7 +2,6 @@ package com.example.biometric.service;
 
 import com.example.biometric.dto.request.ImageRequest;
 import com.example.biometric.dto.response.EnrollResponse;
-import com.example.biometric.dto.response.FacialFeaturesResponse;
 import com.example.biometric.dto.response.IdentifyResponse;
 import com.neurotec.biometrics.*;
 import com.neurotec.biometrics.client.NBiometricClient;
@@ -101,48 +100,6 @@ public class FaceService {
         } finally {
             if (task != null) task.dispose();
             if (connection != null) connection.dispose();
-            if (face != null) face.dispose();
-        }
-    }
-
-    public FacialFeaturesResponse detectFacialFeatures(ImageRequest imageRequest) {
-        NFace face = null;
-        NBiometricTask task = null;
-        try (var biometricClient = new NBiometricClient(); var subject = new NSubject()) {
-            face = new NFace();
-            face.setFileName(imageRequest.image().uploadedFile().toString());
-            subject.getFaces().add(face);
-            subject.setMultipleSubjects(true);
-            biometricClient.setFacesDetectAllFeaturePoints(true);
-            biometricClient.setFacesDetectProperties(true);
-            biometricClient.setFacesDetermineGender(true);
-            biometricClient.setFacesDetermineAge(true);
-            task = biometricClient.createTask(
-                    EnumSet.of(NBiometricOperation.DETECT_SEGMENTS, NBiometricOperation.ASSESS_QUALITY), subject);
-            biometricClient.performTask(task);
-            if (task.getStatus() == NBiometricStatus.OK) {
-                logger.infof("Found %d face(s)", face.getObjects().size());
-                NLAttributes attributes = face.getObjects().getFirst();
-                short age = attributes.getAttributeValue(NBiometricAttributeId.AGE) == 254 ?
-                        0 : attributes.getAttributeValue(NBiometricAttributeId.AGE);
-                NGender gender = attributes.getGenderConfidence() == (byte) 255 ? null : attributes.getGender();
-                short smile = attributes.getAttributeValue(NBiometricAttributeId.SMILE) == 255 ? 0 :
-                        attributes.getAttributeValue(NBiometricAttributeId.SMILE);
-                short eyesOpen = attributes.getAttributeValue(NBiometricAttributeId.EYES_OPEN) == 255 ? 0 :
-                        attributes.getAttributeValue(NBiometricAttributeId.EYES_OPEN);
-                short mouthOpen = attributes.getAttributeValue(NBiometricAttributeId.MOUTH_OPEN) == 255 ? 0 :
-                        attributes.getAttributeValue(NBiometricAttributeId.MOUTH_OPEN);
-                short glasses = attributes.getAttributeValue(NBiometricAttributeId.GLASSES) == 255 ? 0 :
-                        attributes.getAttributeValue(NBiometricAttributeId.GLASSES);
-                short darkGlasses = attributes.getAttributeValue(NBiometricAttributeId.DARK_GLASSES) == 255 ? 0 :
-                        attributes.getAttributeValue(NBiometricAttributeId.DARK_GLASSES);
-                return new FacialFeaturesResponse(age, gender, smile, eyesOpen, mouthOpen, glasses, darkGlasses);
-            }
-            return null;
-        } catch (Exception e) {
-            throw new RuntimeException(e);
-        } finally {
-            if (task != null) task.dispose();
             if (face != null) face.dispose();
         }
     }
