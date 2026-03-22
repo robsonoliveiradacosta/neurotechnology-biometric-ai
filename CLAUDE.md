@@ -35,7 +35,7 @@ The Neurotec SDK JARs are not in any public Maven repository. They must be insta
 ./mvn-install.sh
 ```
 
-This script installs 8 Neurotec JARs from `/home/robson/neurotec_biometric/sdk/Bin/Java/` into the local Maven repository. The native libraries are expected at `/home/robson/neurotec_biometric/sdk/Lib/Linux_x86_64`.
+This script installs the Neurotec JARs from `/home/robson/neurotec_biometric/sdk/Bin/Java/` into the local Maven repository. The native libraries are expected at `/home/robson/neurotec_biometric/sdk/Lib/Linux_x86_64`.
 
 ## Architecture
 
@@ -48,19 +48,36 @@ This script installs 8 Neurotec JARs from `/home/robson/neurotec_biometric/sdk/B
 - `dto/request/` and `dto/response/` — Java records with Jakarta Validation
 
 **Endpoints** (`/v1/faces`):
-- `POST /enroll` — Enrolls a face image; returns `EnrollResponse(message)` with HTTP 201
-- `POST /identify` — Identifies a face against enrolled subjects; returns `List<IdentifyResponse(id, score)>` with HTTP 201
+- `POST /enroll` — Enrolls one or more face images (`EnrollRequest` with `List<FileUpload> images`); returns `EnrollResponse(message)` with HTTP 201
+- `POST /identify` — Identifies a face against enrolled subjects (`ImageRequest` with `FileUpload image`); returns `List<IdentifyResponse(id, score)>` with HTTP 200
 
 **Request flow** (same pattern for both endpoints):
-1. `FaceResource` receives `multipart/form-data` → `ImageRequest` (field `image`, type `FileUpload`)
+1. `FaceResource` receives `multipart/form-data`; parameter annotated with `@Valid` to trigger Jakarta Validation
 2. Delegates to `FaceService`, which reads `uploadedFile().toString()` for the on-disk temp path
-3. Opens a `NClusterBiometricConnection` to `192.168.0.46:25452` (admin port `24932`)
-4. Creates `NBiometricClient` → `NSubject` → `NFace`, submits a task (`ENROLL` or `IDENTIFY`)
+3. Opens a `NClusterBiometricConnection` to the configured cluster host/port
+4. Creates `NBiometricClient` → `NSubject` → `NFace`(s), submits a task (`ENROLL` or `IDENTIFY`)
 5. Checks `task.getStatus()` against `NBiometricStatus.OK`; enroll assigns a UUID subject ID, identify returns matched IDs with scores
 
+**Configuration** (`application.properties`):
+- `biometric.cluster.host` / `biometric.cluster.port` / `biometric.cluster.admin-port` — injected via `@ConfigProperty` in `FaceService`
+- `biometric.license.enabled` (default `true`) — set to `false` in tests to skip native SDK license acquisition at startup
+
 **License initialization** (`Main.java`):
-- Sets `jna.library.path` to the Neurotec native libs directory
-- Enables trial mode via `NLicenseManager.setTrialMode(true)`
-- Obtains three licenses sequentially — `"FaceExtractor"`, `"FaceFastExtractor"`, `"FaceClient"` — via `NLicense.obtain("/local", 5000, license)`; exits with code -1 if any fails
+- Guarded by `biometric.license.enabled`; when enabled, sets `jna.library.path`, enables trial mode, and obtains `"FaceExtractor"`, `"FaceFastExtractor"`, `"FaceClient"` licenses via `NLicense.obtain("/local", 5000, license)`; exits with code -1 if any fails
 
 **Neurotec resource management**: `NBiometricClient` and `NSubject` implement `AutoCloseable` (use try-with-resources); `NFace`, `NClusterBiometricConnection`, and `NBiometricTask` require explicit `dispose()` in `finally` blocks.
+
+## Tests
+
+Tests run without the Neurotec SDK or cluster — `FaceService` is replaced with a CDI mock (`@InjectMock`) at the `FaceResource` injection point.
+
+**Test dependencies**: `quarkus-junit-mockito` (provides `@InjectMock`), `rest-assured` (HTTP DSL).
+
+**Test profile** (`src/test/resources/application.properties`): sets `biometric.license.enabled=false` and placeholder cluster values.
+
+**Test classes**:
+- `FaceResourceEnrollTest` / `FaceResourceIdentifyTest` — HTTP contract, validation, error propagation
+- `FaceResourceRoutingTest` — wrong verb (405), unknown path (404), wrong content-type (415)
+- `EnrollResponseSerializationTest` / `IdentifyResponseSerializationTest` — Jackson JSON shape (pure JUnit, no `@QuarkusTest`)
+
+To send multipart in tests without real files: `given().multiPart("images", "face.jpg", new byte[]{0x00}, "application/octet-stream")`.
