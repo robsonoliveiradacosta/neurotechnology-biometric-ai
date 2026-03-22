@@ -35,14 +35,13 @@ public class FacePersistenceService {
             faceRepository.persist(faceEntity);
 
             for (ImageUpload image : images) {
-                String photoId = UUID.randomUUID().toString();
-                String key = storageService.buildKey(photoId, image.filename());
+                String hash = storageService.buildKey(UUID.randomUUID().toString(), image.filename());
 
                 photoRepository.persist(new PhotoEntity(
-                        faceEntity, photoId, storageService.getBucket(), key, image.contentType(), image.bytes().length));
+                        faceEntity, hash, storageService.getBucket(), image.contentType(), image.bytes().length));
 
-                storageService.upload(key, image.bytes(), image.contentType());
-                uploadedKeys.add(key);
+                storageService.upload(hash, image.bytes(), image.contentType());
+                uploadedKeys.add(hash);
             }
         } catch (RuntimeException e) {
             storageService.deleteQuietly(uploadedKeys);
@@ -56,7 +55,7 @@ public class FacePersistenceService {
     @Transactional
     public List<String> findPhotoUrls(String faceId) {
         return photoRepository.findByFaceUuid(UUID.fromString(faceId)).stream()
-                .map(p -> storageService.buildUrl(p.getKey()))
+                .map(p -> storageService.buildUrl(p.getHash()))
                 .toList();
     }
 

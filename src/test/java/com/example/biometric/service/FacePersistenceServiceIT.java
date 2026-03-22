@@ -49,8 +49,7 @@ class FacePersistenceServiceIT {
                 () -> photoRepository.findByFaceUuid(faceUuid));
         assertEquals(1, photos.size());
         assertEquals("faces", photos.get(0).getBucket());
-        assertTrue(photos.get(0).getKey().matches("\\d{4}/\\d{2}/\\d{2}/[a-f0-9-]{36}\\.jpg"));
-        assertEquals(photos.get(0).getHash(), photos.get(0).getKey().split("/")[3].split("\\.")[0]);
+        assertTrue(photos.get(0).getHash().matches("\\d{4}/\\d{2}/\\d{2}/[a-f0-9-]{36}\\.jpg"));
         assertEquals("image/jpeg", photos.get(0).getContentType());
         assertEquals(2, photos.get(0).getSize());
     }

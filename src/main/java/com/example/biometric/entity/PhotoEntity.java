@@ -14,14 +14,11 @@ public class PhotoEntity {
     @JoinColumn(name = "face_uuid", nullable = false)
     private FaceEntity face;
 
-    @Column(nullable = false, length = 64)
+    @Column(nullable = false, length = 100)
     private String hash;
 
-    @Column(nullable = false, length = 255)
+    @Column(nullable = false, length = 100)
     private String bucket;
-
-    @Column(name = "key", nullable = false, length = 512)
-    private String key;
 
     @Column(name = "content_type", nullable = false, length = 100)
     private String contentType;
@@ -32,11 +29,10 @@ public class PhotoEntity {
     public PhotoEntity() {
     }
 
-    public PhotoEntity(FaceEntity face, String hash, String bucket, String key, String contentType, long size) {
+    public PhotoEntity(FaceEntity face, String hash, String bucket, String contentType, long size) {
         this.face = face;
         this.hash = hash;
         this.bucket = bucket;
-        this.key = key;
         this.contentType = contentType;
         this.size = size;
     }
@@ -55,10 +51,6 @@ public class PhotoEntity {
 
     public String getBucket() {
         return bucket;
-    }
-
-    public String getKey() {
-        return key;
     }
 
     public String getContentType() {

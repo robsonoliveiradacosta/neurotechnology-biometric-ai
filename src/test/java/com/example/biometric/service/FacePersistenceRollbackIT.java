@@ -35,11 +35,11 @@ class FacePersistenceRollbackIT {
         UUID faceUuid = UUID.randomUUID();
 
         when(storageService.getBucket()).thenReturn("faces");
-        when(storageService.buildKey(anyString(), eq("img1.jpg"))).thenReturn("2026/03/22/hash1.jpg");
-        when(storageService.buildKey(anyString(), eq("img2.jpg"))).thenReturn("2026/03/22/hash2.jpg");
-        doNothing().when(storageService).upload(eq("2026/03/22/hash1.jpg"), any(byte[].class), anyString());
+        when(storageService.buildKey(anyString(), eq("img1.jpg"))).thenReturn("2026/03/22/uuid1.jpg");
+        when(storageService.buildKey(anyString(), eq("img2.jpg"))).thenReturn("2026/03/22/uuid2.jpg");
+        doNothing().when(storageService).upload(eq("2026/03/22/uuid1.jpg"), any(byte[].class), anyString());
         doThrow(new RuntimeException("MinIO unavailable"))
-                .when(storageService).upload(eq("2026/03/22/hash2.jpg"), any(byte[].class), anyString());
+                .when(storageService).upload(eq("2026/03/22/uuid2.jpg"), any(byte[].class), anyString());
         doNothing().when(storageService).deleteQuietly(anyList());
 
         List<FacePersistenceService.ImageUpload> images = List.of(
@@ -56,7 +56,7 @@ class FacePersistenceRollbackIT {
 
         // MinIO cleanup must have been called with only the key that succeeded
         verify(storageService).deleteQuietly(argThat(keys ->
-                keys.size() == 1 && keys.get(0).equals("2026/03/22/hash1.jpg")));
+                keys.size() == 1 && keys.get(0).equals("2026/03/22/uuid1.jpg")));
     }
 
     @Test
