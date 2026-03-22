@@ -8,6 +8,7 @@ import com.neurotec.biometrics.client.NBiometricClient;
 import com.neurotec.biometrics.client.NClusterBiometricConnection;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
+import org.eclipse.microprofile.config.inject.ConfigProperty;
 import org.jboss.logging.Logger;
 
 import java.util.*;
@@ -18,43 +19,35 @@ public class FaceService {
     @Inject
     Logger logger;
 
+    @ConfigProperty(name = "biometric.cluster.host")
+    String clusterHost;
+
+    @ConfigProperty(name = "biometric.cluster.port")
+    int clusterPort;
+
+    @ConfigProperty(name = "biometric.cluster.admin-port")
+    int clusterAdminPort;
+
     public EnrollResponse enroll(ImageRequest imageRequest) {
         NFace face = null;
         NClusterBiometricConnection connection = null;
         NBiometricTask task = null;
-        try (var biometricClient = new NBiometricClient(); var subject = new NSubject()) {
-            connection = new NClusterBiometricConnection();
-            connection.setHost("192.168.0.46");
-            connection.setPort(25452);
-            connection.setAdminPort(24932);
+        try (var client = new NBiometricClient(); var subject = new NSubject()) {
+            connection = buildConnection();
+            client.getRemoteConnections().add(connection);
 
-            biometricClient.getRemoteConnections().add(connection);
-
-            face = new NFace();
-            face.setFileName(imageRequest.image().uploadedFile().toString());
+            face = buildFace(imageRequest);
             subject.getFaces().add(face);
             subject.setId(UUID.randomUUID().toString());
 
-            task = biometricClient.createTask(EnumSet.of(NBiometricOperation.ENROLL), subject);
+            task = client.createTask(EnumSet.of(NBiometricOperation.ENROLL), subject);
+            client.performTask(task);
 
-            biometricClient.performTask(task);
-            String message;
-            if (task.getStatus() == NBiometricStatus.OK) {
-                message = String.format("Enrollment successful. Subject ID: %s", subject.getId());
-                logger.infof(message);
-            } else {
-                message = String.format("Enrollment was unsuccessful. Status: %s.", task.getStatus());
-                logger.infof(message);
-                if (task.getError() != null)
-                    logger.error(task.getError().getMessage());
-            }
-            return new EnrollResponse(message);
+            return new EnrollResponse(buildEnrollMessage(task, subject));
         } catch (Exception e) {
             throw new RuntimeException(e);
         } finally {
-            if (task != null) task.dispose();
-            if (connection != null) connection.dispose();
-            if (face != null) face.dispose();
+            disposeQuietly(task, connection, face);
         }
     }
 
@@ -62,42 +55,72 @@ public class FaceService {
         NFace face = null;
         NClusterBiometricConnection connection = null;
         NBiometricTask task = null;
-        try (var biometricClient = new NBiometricClient(); var subject = new NSubject()) {
-            connection = new NClusterBiometricConnection();
-            connection.setHost("192.168.0.46");
-            connection.setPort(25452);
-            connection.setAdminPort(24932);
+        try (var client = new NBiometricClient(); var subject = new NSubject()) {
+            connection = buildConnection();
+            client.getRemoteConnections().add(connection);
 
-            biometricClient.getRemoteConnections().add(connection);
-
-            face = new NFace();
-            face.setFileName(imageRequest.image().uploadedFile().toString());
+            face = buildFace(imageRequest);
             subject.getFaces().add(face);
 
-            task = biometricClient.createTask(EnumSet.of(NBiometricOperation.IDENTIFY), subject);
-
-            biometricClient.performTask(task);
+            task = client.createTask(EnumSet.of(NBiometricOperation.IDENTIFY), subject);
+            client.performTask(task);
 
             if (task.getStatus() != NBiometricStatus.OK) {
-                logger.infof("Identification was unsuccessful. Status: %s.", task.getStatus());
-                if (task.getError() != null)
-                    logger.error(task.getError().getMessage());
+                logTaskFailure("Identification", task);
                 return Collections.emptyList();
             }
 
-            List<IdentifyResponse> response = new ArrayList<>();
-            for (NMatchingResult matchingResult : subject.getMatchingResults()) {
-                logger.infof("Matched with ID: '%s' with score %d", matchingResult.getId(), matchingResult.getScore());
-                response.add(new IdentifyResponse(matchingResult.getId(), matchingResult.getScore()));
-            }
-            return response;
+            return buildIdentifyResults(subject);
         } catch (Exception e) {
             throw new RuntimeException(e);
         } finally {
-            if (task != null) task.dispose();
-            if (connection != null) connection.dispose();
-            if (face != null) face.dispose();
+            disposeQuietly(task, connection, face);
         }
     }
 
+    private NClusterBiometricConnection buildConnection() {
+        var connection = new NClusterBiometricConnection();
+        connection.setHost(clusterHost);
+        connection.setPort(clusterPort);
+        connection.setAdminPort(clusterAdminPort);
+        return connection;
+    }
+
+    private NFace buildFace(ImageRequest imageRequest) {
+        var face = new NFace();
+        face.setFileName(imageRequest.image().uploadedFile().toString());
+        return face;
+    }
+
+    private String buildEnrollMessage(NBiometricTask task, NSubject subject) {
+        if (task.getStatus() == NBiometricStatus.OK) {
+            String message = String.format("Enrollment successful. Subject ID: %s", subject.getId());
+            logger.info(message);
+            return message;
+        }
+        logTaskFailure("Enrollment", task);
+        return String.format("Enrollment was unsuccessful. Status: %s.", task.getStatus());
+    }
+
+    private List<IdentifyResponse> buildIdentifyResults(NSubject subject) {
+        List<IdentifyResponse> results = new ArrayList<>();
+        for (NMatchingResult match : subject.getMatchingResults()) {
+            logger.infof("Matched with ID: '%s' with score %d", match.getId(), match.getScore());
+            results.add(new IdentifyResponse(match.getId(), match.getScore()));
+        }
+        return results;
+    }
+
+    private void logTaskFailure(String operation, NBiometricTask task) {
+        logger.infof("%s was unsuccessful. Status: %s.", operation, task.getStatus());
+        if (task.getError() != null) {
+            logger.error(task.getError().getMessage());
+        }
+    }
+
+    private void disposeQuietly(NBiometricTask task, NClusterBiometricConnection connection, NFace face) {
+        if (task != null) task.dispose();
+        if (connection != null) connection.dispose();
+        if (face != null) face.dispose();
+    }
 }
