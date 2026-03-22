@@ -13,10 +13,18 @@ enroll() {
         image@"$image"
 }
 
+detect_facial_features() {
+    local image="${1:?Informe o caminho da imagem: ./requests/faces.sh detect-facial-features <arquivo>}"
+    http --form POST "$BASE_URL/v1/faces/detect-facial-features" \
+        image@"$image"
+}
+
 case "${1:-}" in
     enroll) enroll "$2" ;;
+    detect-facial-features) detect_facial_features "$2" ;;
     *)
         echo "Comandos disponíveis:"
-        echo "  enroll <arquivo>   Enrolls a face image (multipart/form-data)"
+        echo "  enroll <arquivo>                 Enrolls a face image (multipart/form-data)"
+        echo "  detect-facial-features <arquivo> Detects facial features from an image (multipart/form-data)"
         ;;
 esac

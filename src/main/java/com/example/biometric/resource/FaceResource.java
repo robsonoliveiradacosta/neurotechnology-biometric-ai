@@ -21,4 +21,11 @@ public class FaceResource {
     public Response enroll(ImageRequest request) {
         return Response.status(Response.Status.CREATED).entity(service.enroll(request)).build();
     }
+
+    @Path("/detect-facial-features")
+    @POST
+    @Consumes(MediaType.MULTIPART_FORM_DATA)
+    public Response detectFacialFeatures(ImageRequest request) {
+        return Response.status(Response.Status.CREATED).entity(service.detectFacialFeatures(request)).build();
+    }
 }

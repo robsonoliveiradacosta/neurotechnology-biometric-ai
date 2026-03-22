@@ -2,13 +2,14 @@ package com.example.biometric.service;
 
 import com.example.biometric.dto.request.ImageRequest;
 import com.example.biometric.dto.response.EnrollResponse;
-import com.neurotec.biometrics.NBiometricStatus;
-import com.neurotec.biometrics.NFace;
-import com.neurotec.biometrics.NSubject;
+import com.example.biometric.dto.response.FacialFeaturesResponse;
+import com.neurotec.biometrics.*;
 import com.neurotec.biometrics.client.NBiometricClient;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import org.jboss.logging.Logger;
+
+import java.util.EnumSet;
 
 @ApplicationScoped
 public class FaceService {
@@ -46,4 +47,47 @@ public class FaceService {
             if (subject != null) subject.dispose();
         }
     }
+
+    public FacialFeaturesResponse detectFacialFeatures(ImageRequest imageRequest) {
+        NFace face = null;
+        NBiometricTask task = null;
+        try (var biometricClient = new NBiometricClient(); var subject = new NSubject()) {
+            face = new NFace();
+            face.setFileName(imageRequest.image().uploadedFile().toString());
+            subject.getFaces().add(face);
+            subject.setMultipleSubjects(true);
+            biometricClient.setFacesDetectAllFeaturePoints(true);
+            biometricClient.setFacesDetectProperties(true);
+            biometricClient.setFacesDetermineGender(true);
+            biometricClient.setFacesDetermineAge(true);
+            task = biometricClient.createTask(
+                    EnumSet.of(NBiometricOperation.DETECT_SEGMENTS, NBiometricOperation.ASSESS_QUALITY), subject);
+            biometricClient.performTask(task);
+            if (task.getStatus() == NBiometricStatus.OK) {
+                logger.infof("Found %d face(s)", face.getObjects().size());
+                NLAttributes attributes = face.getObjects().getFirst();
+                short age = attributes.getAttributeValue(NBiometricAttributeId.AGE) == 254 ?
+                        0 : attributes.getAttributeValue(NBiometricAttributeId.AGE);
+                NGender gender = attributes.getGenderConfidence() == (byte) 255 ? null : attributes.getGender();
+                short smile = attributes.getAttributeValue(NBiometricAttributeId.SMILE) == 255 ? 0 :
+                        attributes.getAttributeValue(NBiometricAttributeId.SMILE);
+                short eyesOpen = attributes.getAttributeValue(NBiometricAttributeId.EYES_OPEN) == 255 ? 0 :
+                        attributes.getAttributeValue(NBiometricAttributeId.EYES_OPEN);
+                short mouthOpen = attributes.getAttributeValue(NBiometricAttributeId.MOUTH_OPEN) == 255 ? 0 :
+                        attributes.getAttributeValue(NBiometricAttributeId.MOUTH_OPEN);
+                short glasses = attributes.getAttributeValue(NBiometricAttributeId.GLASSES) == 255 ? 0 :
+                        attributes.getAttributeValue(NBiometricAttributeId.GLASSES);
+                short darkGlasses = attributes.getAttributeValue(NBiometricAttributeId.DARK_GLASSES) == 255 ? 0 :
+                        attributes.getAttributeValue(NBiometricAttributeId.DARK_GLASSES);
+                return new FacialFeaturesResponse(age, gender, smile, eyesOpen, mouthOpen, glasses, darkGlasses);
+            }
+            return null;
+        } catch (Exception e) {
+            throw new RuntimeException(e);
+        } finally {
+            if (task != null) task.dispose();
+            if (face != null) face.dispose();
+        }
+    }
+
 }
