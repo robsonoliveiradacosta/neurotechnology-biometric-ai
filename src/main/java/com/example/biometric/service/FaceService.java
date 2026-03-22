@@ -12,6 +12,7 @@ import jakarta.inject.Inject;
 import org.jboss.logging.Logger;
 
 import java.util.EnumSet;
+import java.util.UUID;
 
 @ApplicationScoped
 public class FaceService {
@@ -20,33 +21,42 @@ public class FaceService {
     Logger logger;
 
     public EnrollResponse enroll(ImageRequest imageRequest) {
-        NSubject subject = null;
         NFace face = null;
-        try (var biometricClient = new NBiometricClient()) {
-            subject = new NSubject();
+        NClusterBiometricConnection connection = null;
+        NBiometricTask task = null;
+        try (var biometricClient = new NBiometricClient(); var subject = new NSubject()) {
+            connection = new NClusterBiometricConnection();
+            connection.setHost("192.168.0.46");
+            connection.setPort(25452);
+            connection.setAdminPort(24932);
+
+            biometricClient.getRemoteConnections().add(connection);
+
             face = new NFace();
-            logger.infof("Processing image: %s", imageRequest.image().uploadedFile().toString());
             face.setFileName(imageRequest.image().uploadedFile().toString());
             subject.getFaces().add(face);
-            NBiometricStatus status = biometricClient.createTemplate(subject);
-            if (status == NBiometricStatus.OK) {
-                var message = "Extraction successful";
-                try (var buffer = subject.getTemplate().save()) {
-                    byte[] byteArray = buffer.toByteArray();
-                    logger.info(message);
-                    logger.infof("template size: %s", byteArray.length);
-                    return new EnrollResponse(message, byteArray.length);
-                }
+            subject.setId(UUID.randomUUID().toString());
+
+            task = biometricClient.createTask(EnumSet.of(NBiometricOperation.ENROLL), subject);
+
+            biometricClient.performTask(task);
+            String message;
+            if (task.getStatus() == NBiometricStatus.OK) {
+                message = String.format("Enrollment successful. Subject ID: %s", subject.getId());
+                logger.infof(message);
             } else {
-                var message = String.format("Extraction failed: %s", status.toString());
-                logger.info(message);
-                return new EnrollResponse(message, 0);
+                message = String.format("Enrollment was unsuccessful. Status: %s.", task.getStatus());
+                logger.infof(message);
+                if (task.getError() != null)
+                    logger.error(task.getError().getMessage());
             }
+            return new EnrollResponse(message);
         } catch (Exception e) {
             throw new RuntimeException(e);
         } finally {
+            if (task != null) task.dispose();
+            if (connection != null) connection.dispose();
             if (face != null) face.dispose();
-            if (subject != null) subject.dispose();
         }
     }
 
