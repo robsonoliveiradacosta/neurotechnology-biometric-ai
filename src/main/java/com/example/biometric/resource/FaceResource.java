@@ -26,6 +26,6 @@ public class FaceResource {
     @POST
     @Consumes(MediaType.MULTIPART_FORM_DATA)
     public Response identify(ImageRequest request) {
-        return Response.status(Response.Status.CREATED).entity(service.identify(request)).build();
+        return Response.ok(service.identify(request)).build();
     }
 }
