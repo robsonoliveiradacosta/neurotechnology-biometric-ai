@@ -43,6 +43,10 @@ public class StorageService {
                 minioClient.makeBucket(MakeBucketArgs.builder().bucket(bucket).build());
                 logger.infof("Created MinIO bucket: %s", bucket);
             }
+            String policy = String.format(
+                    "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Effect\":\"Allow\",\"Principal\":{\"AWS\":[\"*\"]},\"Action\":[\"s3:GetObject\"],\"Resource\":[\"arn:aws:s3:::%s/*\"]}]}",
+                    bucket);
+            minioClient.setBucketPolicy(SetBucketPolicyArgs.builder().bucket(bucket).config(policy).build());
         } catch (Exception e) {
             logger.warnf("Could not initialize MinIO bucket '%s': %s", bucket, e.getMessage());
         }
