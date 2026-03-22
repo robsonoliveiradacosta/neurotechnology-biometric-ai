@@ -1,0 +1,685 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Biometric Face System</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      background: #0f1117;
+      color: #e2e8f0;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 2rem 1rem;
+    }
+
+    h1 {
+      font-size: 1.5rem;
+      font-weight: 600;
+      letter-spacing: 0.05em;
+      color: #94a3b8;
+      margin-bottom: 1rem;
+      text-transform: uppercase;
+    }
+
+    .help-toggle {
+      background: none;
+      border: 1px solid #3d4460;
+      color: #64748b;
+      font-size: 0.8rem;
+      padding: 0.35rem 0.85rem;
+      border-radius: 999px;
+      cursor: pointer;
+      margin-bottom: 2rem;
+      transition: border-color 0.2s, color 0.2s;
+    }
+
+    .help-toggle:hover { border-color: #6366f1; color: #a5b4fc; }
+
+    .help-panel {
+      display: none;
+      width: 100%;
+      max-width: 960px;
+      background: #1e2330;
+      border: 1px solid #2d3348;
+      border-radius: 12px;
+      padding: 1.75rem;
+      margin-bottom: 2rem;
+      font-size: 0.875rem;
+      line-height: 1.75;
+      color: #cbd5e1;
+    }
+
+    .help-panel.visible { display: block; }
+
+    .help-panel h3 {
+      font-size: 0.95rem;
+      font-weight: 700;
+      color: #e2e8f0;
+      margin-bottom: 0.75rem;
+      display: flex;
+      align-items: center;
+      gap: 0.4rem;
+    }
+
+    .help-panel h3:not(:first-child) { margin-top: 1.25rem; }
+
+    .help-panel ul {
+      list-style: none;
+      padding-left: 0.25rem;
+    }
+
+    .help-panel ul li {
+      padding: 0.2rem 0;
+      padding-left: 1.25rem;
+      position: relative;
+    }
+
+    .help-panel ul li::before {
+      content: '›';
+      position: absolute;
+      left: 0;
+      color: #6366f1;
+      font-weight: 700;
+    }
+
+    .help-panel code {
+      background: #12151f;
+      border: 1px solid #2d3348;
+      border-radius: 4px;
+      padding: 1px 6px;
+      font-family: 'Courier New', monospace;
+      font-size: 0.8rem;
+      color: #a5b4fc;
+    }
+
+    .help-panel .tag {
+      display: inline-block;
+      font-size: 0.65rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      padding: 2px 8px;
+      border-radius: 999px;
+      letter-spacing: 0.08em;
+      vertical-align: middle;
+      margin-left: 0.3rem;
+    }
+
+    .tag-enroll   { background: #1d4ed8; color: #bfdbfe; }
+    .tag-identify { background: #065f46; color: #a7f3d0; }
+
+    .grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 2rem;
+      width: 100%;
+      max-width: 960px;
+    }
+
+    @media (max-width: 640px) {
+      .grid { grid-template-columns: 1fr; }
+    }
+
+    .card {
+      background: #1e2330;
+      border: 1px solid #2d3348;
+      border-radius: 12px;
+      padding: 1.75rem;
+      display: flex;
+      flex-direction: column;
+      gap: 1.25rem;
+    }
+
+    .card h2 {
+      font-size: 1rem;
+      font-weight: 600;
+      color: #cbd5e1;
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+    }
+
+    .card h2 .badge {
+      font-size: 0.65rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      padding: 2px 8px;
+      border-radius: 999px;
+      letter-spacing: 0.08em;
+    }
+
+    .badge-enroll  { background: #1d4ed8; color: #bfdbfe; }
+    .badge-identify { background: #065f46; color: #a7f3d0; }
+
+    /* Drop zone */
+    .drop-zone {
+      border: 2px dashed #3d4460;
+      border-radius: 8px;
+      padding: 2rem 1rem;
+      text-align: center;
+      cursor: pointer;
+      transition: border-color 0.2s, background 0.2s;
+      position: relative;
+    }
+
+    .drop-zone:hover, .drop-zone.over {
+      border-color: #6366f1;
+      background: #1a1f32;
+    }
+
+    .drop-zone input[type="file"] {
+      position: absolute;
+      inset: 0;
+      opacity: 0;
+      cursor: pointer;
+      width: 100%;
+      height: 100%;
+    }
+
+    .drop-zone .icon { font-size: 2rem; margin-bottom: 0.5rem; }
+
+    .drop-zone p {
+      font-size: 0.85rem;
+      color: #64748b;
+    }
+
+    .drop-zone p strong { color: #94a3b8; }
+
+    /* Preview grid */
+    .preview-grid {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+    }
+
+    .preview-item {
+      position: relative;
+      width: 72px;
+      height: 72px;
+      border-radius: 6px;
+      overflow: hidden;
+      border: 1px solid #2d3348;
+    }
+
+    .preview-item img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+
+    .preview-item .remove {
+      position: absolute;
+      top: 2px;
+      right: 2px;
+      background: rgba(0,0,0,0.7);
+      border: none;
+      color: #f87171;
+      font-size: 0.7rem;
+      border-radius: 999px;
+      width: 18px;
+      height: 18px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      line-height: 1;
+    }
+
+    .preview-single {
+      width: 100%;
+      max-height: 200px;
+      border-radius: 8px;
+      object-fit: contain;
+      background: #12151f;
+      border: 1px solid #2d3348;
+    }
+
+    /* Button */
+    .btn {
+      padding: 0.6rem 1.25rem;
+      border: none;
+      border-radius: 7px;
+      font-size: 0.9rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: opacity 0.15s, transform 0.1s;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.4rem;
+    }
+
+    .btn:disabled { opacity: 0.4; cursor: not-allowed; }
+    .btn:not(:disabled):active { transform: scale(0.97); }
+
+    .btn-enroll   { background: #2563eb; color: #fff; }
+    .btn-identify { background: #059669; color: #fff; }
+
+    .btn .spinner {
+      display: none;
+      width: 14px;
+      height: 14px;
+      border: 2px solid rgba(255,255,255,0.3);
+      border-top-color: #fff;
+      border-radius: 50%;
+      animation: spin 0.7s linear infinite;
+    }
+
+    .btn.loading .spinner { display: inline-block; }
+    .btn.loading .btn-label { display: none; }
+
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* Result panel */
+    .result {
+      border-radius: 8px;
+      padding: 1rem;
+      font-size: 0.82rem;
+      line-height: 1.6;
+      display: none;
+    }
+
+    .result.visible { display: block; }
+    .result.success { background: #052e16; border: 1px solid #166534; color: #86efac; }
+    .result.error   { background: #2d0a0a; border: 1px solid #7f1d1d; color: #fca5a5; }
+    .result.info    { background: #0c1a2e; border: 1px solid #1e3a5f; color: #93c5fd; }
+
+    .result pre {
+      white-space: pre-wrap;
+      word-break: break-all;
+      font-family: 'Courier New', monospace;
+      font-size: 0.78rem;
+    }
+
+    /* Match cards */
+    .matches { display: flex; flex-direction: column; gap: 0.75rem; }
+
+    .match-card {
+      background: #12151f;
+      border: 1px solid #2d3348;
+      border-radius: 8px;
+      padding: 0.75rem;
+    }
+
+    .match-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 0.5rem;
+    }
+
+    .match-id {
+      font-size: 0.75rem;
+      color: #94a3b8;
+      font-family: monospace;
+      word-break: break-all;
+    }
+
+    .match-score {
+      font-size: 0.85rem;
+      font-weight: 700;
+      color: #34d399;
+      white-space: nowrap;
+      margin-left: 0.5rem;
+    }
+
+    .match-photos {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.4rem;
+    }
+
+    .match-photos a img {
+      width: 56px;
+      height: 56px;
+      object-fit: cover;
+      border-radius: 5px;
+      border: 1px solid #2d3348;
+      transition: opacity 0.15s;
+    }
+
+    .match-photos a img:hover { opacity: 0.8; }
+
+    .file-count {
+      font-size: 0.78rem;
+      color: #64748b;
+    }
+
+    .file-count span { color: #a5b4fc; font-weight: 600; }
+
+    label.field-label {
+      font-size: 0.78rem;
+      color: #64748b;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+    }
+  </style>
+</head>
+<body>
+
+<h1>&#x1F9EC; Biometric Face System</h1>
+
+<button class="help-toggle" id="help-toggle" aria-expanded="false">
+  &#x2139;&#xFE0F; O que esta página faz?
+</button>
+
+<div class="help-panel" id="help-panel" role="region" aria-label="Descrição da página">
+
+  <h3>&#x1F4CB; Visão geral</h3>
+  <p>
+    Esta página é uma interface para o sistema de biometria facial. Ela permite realizar duas operações
+    principais diretamente contra a API REST em execução em <code>/v1/faces</code>:
+    <strong>Enroll</strong> (cadastro) e <strong>Identify</strong> (identificação).
+  </p>
+
+  <h3>&#x2705; Enroll <span class="tag tag-enroll">POST /v1/faces/enroll</span></h3>
+  <ul>
+    <li>Selecione uma ou mais fotos do sujeito clicando na área de drop ou arrastando arquivos.</li>
+    <li>Múltiplos arquivos podem ser adicionados em etapas; duplicatas (mesmo nome e tamanho) são ignoradas.</li>
+    <li>Thumbnails de cada imagem selecionada são exibidos com um botão <strong>×</strong> para remover individualmente.</li>
+    <li>Ao clicar em <strong>Realizar Enroll</strong>, todas as imagens são enviadas como <code>multipart/form-data</code> com o campo <code>images</code>.</li>
+    <li>Em caso de sucesso, o <strong>Subject ID</strong> (UUID) gerado e a mensagem de confirmação são exibidos.</li>
+    <li>Em caso de erro, o status HTTP e o corpo da resposta são exibidos.</li>
+  </ul>
+
+  <h3>&#x1F50D; Identify <span class="tag tag-identify">POST /v1/faces/identify</span></h3>
+  <ul>
+    <li>Selecione uma única foto para identificar clicando na área de drop ou arrastando um arquivo.</li>
+    <li>Um preview da imagem selecionada é exibido antes do envio.</li>
+    <li>Ao clicar em <strong>Identificar</strong>, a imagem é enviada como <code>multipart/form-data</code> com o campo <code>image</code>.</li>
+    <li>Se houver correspondências, cada resultado exibe: <strong>ID do sujeito</strong>, <strong>score</strong> de similaridade e <strong>thumbnails das fotos</strong> armazenadas no MinIO (clicáveis para abrir em nova aba).</li>
+    <li>Se nenhum sujeito for encontrado, uma mensagem informativa é exibida.</li>
+    <li>Em caso de erro, o status HTTP e o corpo da resposta são exibidos.</li>
+  </ul>
+
+  <h3>&#x2139; Comportamentos gerais</h3>
+  <ul>
+    <li>Enquanto a requisição está em andamento, o botão exibe um spinner e fica desabilitado para evitar envios duplicados.</li>
+    <li>Os resultados anteriores são limpos a cada nova submissão.</li>
+    <li>Nenhum dado é enviado para servidores externos; todas as requisições vão para a própria API local.</li>
+  </ul>
+
+</div>
+
+<div class="grid">
+
+  <!-- ── ENROLL ── -->
+  <div class="card">
+    <h2>
+      Enroll
+      <span class="badge badge-enroll">POST /enroll</span>
+    </h2>
+
+    <div>
+      <label class="field-label">Fotos do sujeito</label>
+      <div class="drop-zone" id="enroll-drop">
+        <input type="file" id="enroll-input" accept="image/*" multiple />
+        <div class="icon">&#x1F4F7;</div>
+        <p><strong>Clique ou arraste</strong> as imagens aqui</p>
+        <p>Múltiplos arquivos permitidos</p>
+      </div>
+    </div>
+
+    <div id="enroll-preview" class="preview-grid"></div>
+    <p class="file-count" id="enroll-count" style="display:none">
+      <span id="enroll-count-n">0</span> foto(s) selecionada(s)
+    </p>
+
+    <button class="btn btn-enroll" id="enroll-btn" disabled>
+      <span class="spinner"></span>
+      <span class="btn-label">&#x2713; Realizar Enroll</span>
+    </button>
+
+    <div class="result" id="enroll-result"></div>
+  </div>
+
+  <!-- ── IDENTIFY ── -->
+  <div class="card">
+    <h2>
+      Identify
+      <span class="badge badge-identify">POST /identify</span>
+    </h2>
+
+    <div>
+      <label class="field-label">Foto para identificar</label>
+      <div class="drop-zone" id="identify-drop">
+        <input type="file" id="identify-input" accept="image/*" />
+        <div class="icon">&#x1F50D;</div>
+        <p><strong>Clique ou arraste</strong> uma imagem aqui</p>
+        <p>Apenas um arquivo</p>
+      </div>
+    </div>
+
+    <img id="identify-preview" class="preview-single" style="display:none" alt="Preview" />
+
+    <button class="btn btn-identify" id="identify-btn" disabled>
+      <span class="spinner"></span>
+      <span class="btn-label">&#x1F50D; Identificar</span>
+    </button>
+
+    <div class="result" id="identify-result"></div>
+  </div>
+
+</div>
+
+<script>
+  // ── help panel ───────────────────────────────────────────────────────────
+
+  const helpToggle = document.getElementById('help-toggle');
+  const helpPanel  = document.getElementById('help-panel');
+
+  helpToggle.addEventListener('click', () => {
+    const open = helpPanel.classList.toggle('visible');
+    helpToggle.setAttribute('aria-expanded', open);
+    helpToggle.textContent = open ? '✕ Fechar' : 'ℹ️ O que esta página faz?';
+  });
+
+  // ── helpers ──────────────────────────────────────────────────────────────
+
+  function setLoading(btn, on) {
+    btn.disabled = on;
+    btn.classList.toggle('loading', on);
+  }
+
+  function showResult(el, type, content) {
+    el.className = `result visible ${type}`;
+    el.innerHTML = content;
+  }
+
+  function formatBytes(b) {
+    if (b < 1024) return b + ' B';
+    if (b < 1048576) return (b / 1024).toFixed(1) + ' KB';
+    return (b / 1048576).toFixed(1) + ' MB';
+  }
+
+  function escapeHtml(str) {
+    return str.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+  }
+
+  // ── drag-over visual feedback ────────────────────────────────────────────
+
+  document.querySelectorAll('.drop-zone').forEach(zone => {
+    zone.addEventListener('dragover', e => { e.preventDefault(); zone.classList.add('over'); });
+    zone.addEventListener('dragleave', () => zone.classList.remove('over'));
+    zone.addEventListener('drop', () => zone.classList.remove('over'));
+  });
+
+  // ── ENROLL ───────────────────────────────────────────────────────────────
+
+  const enrollInput   = document.getElementById('enroll-input');
+  const enrollPreview = document.getElementById('enroll-preview');
+  const enrollCount   = document.getElementById('enroll-count');
+  const enrollCountN  = document.getElementById('enroll-count-n');
+  const enrollBtn     = document.getElementById('enroll-btn');
+  const enrollResult  = document.getElementById('enroll-result');
+
+  let enrollFiles = [];
+
+  enrollInput.addEventListener('change', () => {
+    const incoming = Array.from(enrollInput.files);
+    // merge, deduplicate by name+size
+    incoming.forEach(f => {
+      if (!enrollFiles.find(e => e.name === f.name && e.size === f.size)) {
+        enrollFiles.push(f);
+      }
+    });
+    enrollInput.value = '';
+    renderEnrollPreviews();
+  });
+
+  function renderEnrollPreviews() {
+    enrollPreview.innerHTML = '';
+    enrollFiles.forEach((file, idx) => {
+      const item = document.createElement('div');
+      item.className = 'preview-item';
+
+      const img = document.createElement('img');
+      img.src = URL.createObjectURL(file);
+      img.alt = file.name;
+      img.title = `${file.name} (${formatBytes(file.size)})`;
+
+      const rm = document.createElement('button');
+      rm.className = 'remove';
+      rm.innerHTML = '&#x2715;';
+      rm.title = 'Remover';
+      rm.addEventListener('click', () => {
+        URL.revokeObjectURL(img.src);
+        enrollFiles.splice(idx, 1);
+        renderEnrollPreviews();
+      });
+
+      item.appendChild(img);
+      item.appendChild(rm);
+      enrollPreview.appendChild(item);
+    });
+
+    const n = enrollFiles.length;
+    enrollCountN.textContent = n;
+    enrollCount.style.display = n ? 'block' : 'none';
+    enrollBtn.disabled = n === 0;
+    if (n === 0) enrollResult.className = 'result';
+  }
+
+  enrollBtn.addEventListener('click', async () => {
+    if (!enrollFiles.length) return;
+
+    setLoading(enrollBtn, true);
+    enrollResult.className = 'result';
+
+    const form = new FormData();
+    enrollFiles.forEach(f => form.append('images', f, f.name));
+
+    try {
+      const res = await fetch('/v1/faces/enroll', { method: 'POST', body: form });
+      const data = await res.json();
+
+      if (res.ok) {
+        showResult(enrollResult, 'success',
+          `<strong>&#x2705; Enroll realizado com sucesso</strong><br/>` +
+          `<br/><strong>Subject ID:</strong><br/><pre>${escapeHtml(data.uuid)}</pre>` +
+          `<br/><strong>Mensagem:</strong><br/><pre>${escapeHtml(data.message)}</pre>`
+        );
+      } else {
+        showResult(enrollResult, 'error',
+          `<strong>&#x274C; Erro ${res.status}</strong><br/><pre>${escapeHtml(JSON.stringify(data, null, 2))}</pre>`
+        );
+      }
+    } catch (err) {
+      showResult(enrollResult, 'error', `<strong>&#x274C; Falha na requisição</strong><br/><pre>${escapeHtml(String(err))}</pre>`);
+    } finally {
+      setLoading(enrollBtn, false);
+      enrollBtn.disabled = enrollFiles.length === 0;
+    }
+  });
+
+  // ── IDENTIFY ─────────────────────────────────────────────────────────────
+
+  const identifyInput   = document.getElementById('identify-input');
+  const identifyPreview = document.getElementById('identify-preview');
+  const identifyBtn     = document.getElementById('identify-btn');
+  const identifyResult  = document.getElementById('identify-result');
+
+  let identifyFile = null;
+
+  identifyInput.addEventListener('change', () => {
+    const file = identifyInput.files[0];
+    if (!file) return;
+    identifyFile = file;
+    if (identifyPreview.src) URL.revokeObjectURL(identifyPreview.src);
+    identifyPreview.src = URL.createObjectURL(file);
+    identifyPreview.style.display = 'block';
+    identifyBtn.disabled = false;
+    identifyResult.className = 'result';
+    identifyInput.value = '';
+  });
+
+  identifyBtn.addEventListener('click', async () => {
+    if (!identifyFile) return;
+
+    setLoading(identifyBtn, true);
+    identifyResult.className = 'result';
+
+    const form = new FormData();
+    form.append('image', identifyFile, identifyFile.name);
+
+    try {
+      const res = await fetch('/v1/faces/identify', { method: 'POST', body: form });
+      const data = await res.json();
+
+      if (!res.ok) {
+        showResult(identifyResult, 'error',
+          `<strong>&#x274C; Erro ${res.status}</strong><br/><pre>${escapeHtml(JSON.stringify(data, null, 2))}</pre>`
+        );
+        return;
+      }
+
+      if (!Array.isArray(data) || data.length === 0) {
+        showResult(identifyResult, 'info', '<strong>&#x1F914; Nenhuma correspondência encontrada.</strong>');
+        return;
+      }
+
+      const html = data.map(match => {
+        const photosHtml = (match.photos && match.photos.length)
+          ? match.photos.map(url =>
+              `<a href="${escapeHtml(url)}" target="_blank" rel="noopener">` +
+              `<img src="${escapeHtml(url)}" alt="foto" onerror="this.style.display='none'" /></a>`
+            ).join('')
+          : '<span style="color:#475569;font-size:0.75rem">sem fotos armazenadas</span>';
+
+        const nPhotos = (match.photos && match.photos.length) ? match.photos.length : 0;
+        return `
+          <div class="match-card">
+            <div class="match-header">
+              <span class="match-id">${escapeHtml(match.id)}</span>
+              <span class="match-score">score: ${match.score}</span>
+            </div>
+            <div style="font-size:0.72rem;color:#64748b;margin-bottom:0.4rem">
+              ${nPhotos} foto(s) armazenada(s)
+            </div>
+            <div class="match-photos">${photosHtml}</div>
+          </div>`;
+      }).join('');
+
+      const totalPhotos = data.reduce((acc, m) => acc + (m.photos ? m.photos.length : 0), 0);
+      const subjectLabel = data.length === 1 ? 'sujeito identificado' : 'sujeitos identificados';
+      showResult(identifyResult, 'success',
+        `<strong>&#x2705; ${data.length} ${subjectLabel} &mdash; ${totalPhotos} foto(s) encontrada(s)</strong>` +
+        `<div class="matches" style="margin-top:0.75rem">${html}</div>`
+      );
+
+    } catch (err) {
+      showResult(identifyResult, 'error', `<strong>&#x274C; Falha na requisição</strong><br/><pre>${escapeHtml(String(err))}</pre>`);
+    } finally {
+      setLoading(identifyBtn, false);
+      identifyBtn.disabled = !identifyFile;
+    }
+  });
+</script>
+
+</body>
+</html>
