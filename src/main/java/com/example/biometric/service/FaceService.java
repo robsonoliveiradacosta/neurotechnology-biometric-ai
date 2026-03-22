@@ -10,8 +10,7 @@ import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import org.jboss.logging.Logger;
 
-import java.util.EnumSet;
-import java.util.UUID;
+import java.util.*;
 
 @ApplicationScoped
 public class FaceService {
@@ -59,7 +58,7 @@ public class FaceService {
         }
     }
 
-    public IdentifyResponse identify(ImageRequest imageRequest) {
+    public List<IdentifyResponse> identify(ImageRequest imageRequest) {
         NFace face = null;
         NClusterBiometricConnection connection = null;
         NBiometricTask task = null;
@@ -75,12 +74,6 @@ public class FaceService {
             face.setFileName(imageRequest.image().uploadedFile().toString());
             subject.getFaces().add(face);
 
-            NBiometricStatus templateStatus = biometricClient.createTemplate(subject);
-            if (templateStatus != NBiometricStatus.OK) {
-                logger.infof("Template extraction failed: %s", templateStatus);
-                return new IdentifyResponse("", 0);
-            }
-
             task = biometricClient.createTask(EnumSet.of(NBiometricOperation.IDENTIFY), subject);
 
             biometricClient.performTask(task);
@@ -89,12 +82,15 @@ public class FaceService {
                 logger.infof("Identification was unsuccessful. Status: %s.", task.getStatus());
                 if (task.getError() != null)
                     logger.error(task.getError().getMessage());
-                return new IdentifyResponse("", 0);
+                return Collections.emptyList();
             }
 
-            NMatchingResult matchingResult = subject.getMatchingResults().getFirst();
-            logger.infof("Matched with ID: '%s' with score %d", matchingResult.getId(), matchingResult.getScore());
-            return new IdentifyResponse(matchingResult.getId(), matchingResult.getScore());
+            List<IdentifyResponse> response = new ArrayList<>();
+            for (NMatchingResult matchingResult : subject.getMatchingResults()) {
+                logger.infof("Matched with ID: '%s' with score %d", matchingResult.getId(), matchingResult.getScore());
+                response.add(new IdentifyResponse(matchingResult.getId(), matchingResult.getScore()));
+            }
+            return response;
         } catch (Exception e) {
             throw new RuntimeException(e);
         } finally {
