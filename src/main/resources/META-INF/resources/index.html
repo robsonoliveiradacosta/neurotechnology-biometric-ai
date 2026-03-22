@@ -328,6 +328,23 @@
       margin-left: 0.5rem;
     }
 
+    .match-level {
+      display: inline-block;
+      font-size: 0.65rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.07em;
+      padding: 2px 8px;
+      border-radius: 999px;
+      white-space: nowrap;
+    }
+
+    .level-BELOW_THRESHOLD { background: #1c1c1c; color: #6b7280; border: 1px solid #374151; }
+    .level-WEAK            { background: #450a0a; color: #fca5a5; }
+    .level-FAIR            { background: #1c1917; color: #d6d3d1; }
+    .level-GOOD            { background: #1e3a5f; color: #93c5fd; }
+    .level-STRONG          { background: #052e16; color: #86efac; }
+
     .match-photos {
       display: flex;
       flex-wrap: wrap;
@@ -392,10 +409,29 @@
     <li>Selecione uma única foto para identificar clicando na área de drop ou arrastando um arquivo.</li>
     <li>Um preview da imagem selecionada é exibido antes do envio.</li>
     <li>Ao clicar em <strong>Identificar</strong>, a imagem é enviada como <code>multipart/form-data</code> com o campo <code>image</code>.</li>
-    <li>Se houver correspondências, cada resultado exibe: <strong>ID do sujeito</strong>, <strong>score</strong> de similaridade e <strong>thumbnails das fotos</strong> armazenadas no MinIO (clicáveis para abrir em nova aba).</li>
+    <li>Se houver correspondências, cada resultado exibe: <strong>ID do sujeito</strong>, <strong>nível do match</strong> (badge colorido), <strong>score</strong> numérico de similaridade e <strong>thumbnails das fotos</strong> armazenadas no MinIO (clicáveis para abrir em nova aba).</li>
+    <li>O cabeçalho do resultado indica quantos sujeitos foram identificados e o total de fotos encontradas.</li>
     <li>Se nenhum sujeito for encontrado, uma mensagem informativa é exibida.</li>
     <li>Em caso de erro, o status HTTP e o corpo da resposta são exibidos.</li>
   </ul>
+
+  <h3>&#x1F4CA; Níveis de match (<code>matchLevel</code>)</h3>
+  <p style="margin-bottom:0.6rem">
+    O score retornado pelo SDK Neurotec varia de <strong>0 a 65535</strong>. A API classifica automaticamente
+    cada resultado em um nível de confiança:
+  </p>
+  <ul>
+    <li><strong>Abaixo do threshold</strong> (0–47) — não retornado como match; threshold padrão do Neurotec é 48 (FAR 0.1%)</li>
+    <li><strong>Fraco</strong> (48–99) — match fraco, possível falso positivo</li>
+    <li><strong>Razoável</strong> (100–199) — match razoável</li>
+    <li><strong>Bom</strong> (200–499) — match bom</li>
+    <li><strong>Muito forte</strong> (500+) — match muito forte / fotos muito semelhantes</li>
+  </ul>
+  <p style="margin-top:0.6rem">
+    Quando o enroll é feito com <strong>múltiplas fotos</strong>, o Neurotec funde as características de todas
+    as imagens em um único template composto, tornando-o mais robusto a variações de ângulo, iluminação e
+    expressão — o que tende a elevar o score nas identificações futuras.
+  </p>
 
   <h3>&#x2139; Comportamentos gerais</h3>
   <ul>
@@ -643,6 +679,14 @@
         return;
       }
 
+      const LEVEL_LABELS = {
+        BELOW_THRESHOLD: 'Abaixo do threshold',
+        WEAK:            'Fraco',
+        FAIR:            'Razoável',
+        GOOD:            'Bom',
+        STRONG:          'Muito forte',
+      };
+
       const html = data.map(match => {
         const photosHtml = (match.photos && match.photos.length)
           ? match.photos.map(url =>
@@ -651,12 +695,18 @@
             ).join('')
           : '<span style="color:#475569;font-size:0.75rem">sem fotos armazenadas</span>';
 
-        const nPhotos = (match.photos && match.photos.length) ? match.photos.length : 0;
+        const nPhotos  = (match.photos && match.photos.length) ? match.photos.length : 0;
+        const level    = match.matchLevel || '';
+        const levelLbl = LEVEL_LABELS[level] || level;
+
         return `
           <div class="match-card">
             <div class="match-header">
               <span class="match-id">${escapeHtml(match.id)}</span>
-              <span class="match-score">score: ${match.score}</span>
+              <div style="display:flex;align-items:center;gap:0.4rem;flex-shrink:0;margin-left:0.5rem">
+                <span class="match-level level-${escapeHtml(level)}" title="${escapeHtml(levelLbl)}">${escapeHtml(levelLbl)}</span>
+                <span class="match-score">score: ${match.score}</span>
+              </div>
             </div>
             <div style="font-size:0.72rem;color:#64748b;margin-bottom:0.4rem">
               ${nPhotos} foto(s) armazenada(s)
