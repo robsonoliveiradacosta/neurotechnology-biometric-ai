@@ -4,21 +4,15 @@ import com.example.biometric.dto.request.EnrollRequest;
 import com.example.biometric.dto.request.ImageRequest;
 import com.example.biometric.dto.response.EnrollResponse;
 import com.example.biometric.dto.response.IdentifyResponse;
-import com.example.biometric.entity.FaceEntity;
-import com.example.biometric.entity.PhotoEntity;
-import com.example.biometric.repository.FaceRepository;
-import com.example.biometric.repository.PhotoRepository;
 import com.neurotec.biometrics.*;
 import com.neurotec.biometrics.client.NBiometricClient;
 import com.neurotec.biometrics.client.NClusterBiometricConnection;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
-import jakarta.transaction.Transactional;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
 import org.jboss.logging.Logger;
 
 import java.nio.file.Files;
-import java.security.MessageDigest;
 import java.util.*;
 
 @ApplicationScoped
@@ -28,13 +22,7 @@ public class FaceService {
     Logger logger;
 
     @Inject
-    FaceRepository faceRepository;
-
-    @Inject
-    PhotoRepository photoRepository;
-
-    @Inject
-    StorageService storageService;
+    FacePersistenceService facePersistenceService;
 
     @ConfigProperty(name = "biometric.cluster.host")
     String clusterHost;
@@ -45,12 +33,10 @@ public class FaceService {
     @ConfigProperty(name = "biometric.cluster.admin-port")
     int clusterAdminPort;
 
-    @Transactional
     public EnrollResponse enroll(EnrollRequest enrollRequest) {
         List<NFace> nFaces = new ArrayList<>();
         NClusterBiometricConnection connection = null;
         NBiometricTask task = null;
-        List<String> uploadedKeys = new ArrayList<>();
 
         try (var client = new NBiometricClient(); var subject = new NSubject()) {
             connection = buildConnection();
@@ -73,22 +59,14 @@ public class FaceService {
             if (task.getStatus() == NBiometricStatus.OK) {
                 byte[] template = subject.getTemplateBuffer().toByteArray();
 
-                FaceEntity faceEntity = new FaceEntity(subjectUuid, template);
-                faceRepository.persist(faceEntity);
-
+                List<FacePersistenceService.ImageUpload> uploads = new ArrayList<>();
                 for (var upload : enrollRequest.images()) {
-                    byte[] bytes = Files.readAllBytes(upload.uploadedFile());
-                    String hash = sha256Hex(bytes);
-                    String contentType = upload.contentType();
-                    String key = storageService.buildKey(upload.fileName());
-
-                    PhotoEntity photo = new PhotoEntity(
-                            faceEntity, hash, storageService.getBucket(), key, contentType, bytes.length);
-                    photoRepository.persist(photo);
-
-                    storageService.upload(key, bytes, contentType);
-                    uploadedKeys.add(key);
+                    uploads.add(new FacePersistenceService.ImageUpload(
+                            Files.readAllBytes(upload.uploadedFile()),
+                            upload.fileName(),
+                            upload.contentType()));
                 }
+                facePersistenceService.persist(subjectUuid, template, uploads);
 
                 message = String.format("Enrollment successful. Subject ID: %s", subjectUuid);
                 logger.info(message);
@@ -100,10 +78,8 @@ public class FaceService {
             return new EnrollResponse(subjectUuid.toString(), message);
 
         } catch (RuntimeException e) {
-            storageService.deleteQuietly(uploadedKeys);
             throw e;
         } catch (Exception e) {
-            storageService.deleteQuietly(uploadedKeys);
             throw new RuntimeException(e);
         } finally {
             if (task != null) task.dispose();
@@ -112,7 +88,6 @@ public class FaceService {
         }
     }
 
-    @Transactional
     public List<IdentifyResponse> identify(ImageRequest imageRequest) {
         NFace face = null;
         NClusterBiometricConnection connection = null;
@@ -158,10 +133,7 @@ public class FaceService {
         List<IdentifyResponse> results = new ArrayList<>();
         for (NMatchingResult match : subject.getMatchingResults()) {
             logger.infof("Matched with ID: '%s' with score %d", match.getId(), match.getScore());
-            UUID faceUuid = UUID.fromString(match.getId());
-            List<String> photoUrls = photoRepository.findByFaceUuid(faceUuid).stream()
-                    .map(p -> storageService.buildUrl(p.getKey()))
-                    .toList();
+            List<String> photoUrls = facePersistenceService.findPhotoUrls(match.getId());
             results.add(new IdentifyResponse(match.getId(), match.getScore(), photoUrls));
         }
         return results;
@@ -178,14 +150,5 @@ public class FaceService {
         if (task != null) task.dispose();
         if (connection != null) connection.dispose();
         if (face != null) face.dispose();
-    }
-
-    private String sha256Hex(byte[] bytes) {
-        try {
-            byte[] hash = MessageDigest.getInstance("SHA-256").digest(bytes);
-            return HexFormat.of().formatHex(hash);
-        } catch (Exception e) {
-            throw new RuntimeException(e);
-        }
     }
 }

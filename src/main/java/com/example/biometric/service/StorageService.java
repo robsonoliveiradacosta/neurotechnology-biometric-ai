@@ -10,7 +10,6 @@ import org.jboss.logging.Logger;
 import java.io.ByteArrayInputStream;
 import java.time.LocalDate;
 import java.util.List;
-import java.util.UUID;
 
 @ApplicationScoped
 public class StorageService {
@@ -79,12 +78,12 @@ public class StorageService {
         return endpoint + "/" + bucket + "/" + key;
     }
 
-    public String buildKey(String filename) {
+    public String buildKey(String photoId, String filename) {
         LocalDate now = LocalDate.now();
         String ext = extractExtension(filename);
         return String.format("%d/%02d/%02d/%s.%s",
                 now.getYear(), now.getMonthValue(), now.getDayOfMonth(),
-                UUID.randomUUID(), ext);
+                photoId, ext);
     }
 
     public String getBucket() {
