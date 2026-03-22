@@ -47,11 +47,11 @@ This script installs the Neurotec JARs from `/home/robson/neurotec_biometric/sdk
 - `service/` — Business logic (see Service Layer below)
 - `entity/` — JPA entities (`FaceEntity`, `PhotoEntity`)
 - `repository/` — Panache repositories (`FaceRepository`, `PhotoRepository`)
-- `dto/request/` and `dto/response/` — Java records with Jakarta Validation
+- `dto/request/` and `dto/response/` — Java records with Jakarta Validation; `MatchLevel` enum maps Neurotec integer scores to human-readable bands (WEAK 48–99, FAIR 100–199, GOOD 200–499, STRONG 500+)
 
 **Endpoints** (`/v1/faces`):
 - `POST /enroll` — Enrolls one or more face images (`EnrollRequest` with `List<FileUpload> images`); returns `EnrollResponse(uuid, message)` with HTTP 201
-- `POST /identify` — Identifies a face against enrolled subjects (`ImageRequest` with `FileUpload image`); returns `List<IdentifyResponse(id, score, photos)>` with HTTP 200 — `photos` is a list of MinIO URLs for the matched subject's stored images
+- `POST /identify` — Identifies a face against enrolled subjects (`ImageRequest` with `FileUpload image`); returns `List<IdentifyResponse(id, score, matchLevel, photos)>` with HTTP 200 — `matchLevel` is a `MatchLevel` enum derived from the score; `photos` is a list of MinIO URLs for the matched subject's stored images
 
 **Request flow** (enroll):
 1. `FaceResource` receives `multipart/form-data`; `@Valid` triggers Jakarta Validation
@@ -76,6 +76,7 @@ This script installs the Neurotec JARs from `/home/robson/neurotec_biometric/sdk
 
 **Configuration** (`application.properties`):
 - `biometric.cluster.host` / `.port` / `.admin-port` — Neurotec cluster coordinates
+- `biometric.matching.threshold` (default `48`) — minimum Neurotec score for a result to be returned; scores below this are filtered out (`MatchLevel.BELOW_THRESHOLD` is 0–47)
 - `biometric.license.enabled` (default `true`) — set to `false` in tests to skip native SDK license acquisition
 - `quarkus.datasource.*` — PostgreSQL connection (default: `localhost:5432/biometric`, user/pass `biometric`)
 - `minio.endpoint` / `.access-key` / `.secret-key` / `.bucket` — MinIO connection (default: `http://localhost:9000`, bucket `faces`)
