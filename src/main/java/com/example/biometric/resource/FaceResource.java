@@ -2,8 +2,11 @@ package com.example.biometric.resource;
 
 import com.example.biometric.dto.request.EnrollRequest;
 import com.example.biometric.dto.request.ImageRequest;
+import com.example.biometric.dto.response.EnrollResponse;
 import com.example.biometric.exception.BiometricOperationException;
 import com.example.biometric.service.FaceService;
+
+import java.util.List;
 import jakarta.inject.Inject;
 import jakarta.validation.Valid;
 import jakarta.ws.rs.Consumes;
@@ -26,7 +29,7 @@ public class FaceResource {
             return Response.status(Response.Status.CREATED).entity(service.enroll(request)).build();
         } catch (BiometricOperationException e) {
             return Response.status(422)
-                    .entity(new com.example.biometric.dto.response.EnrollResponse(null, e.getMessage()))
+                    .entity(new EnrollResponse(null, e.getMessage(), List.of()))
                     .build();
         }
     }

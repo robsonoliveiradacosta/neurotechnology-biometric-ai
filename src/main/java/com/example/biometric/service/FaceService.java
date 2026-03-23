@@ -13,6 +13,7 @@ import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
 import org.jboss.logging.Logger;
+import org.jboss.resteasy.reactive.multipart.FileUpload;
 
 import java.nio.file.Files;
 import java.util.*;
@@ -47,7 +48,13 @@ public class FaceService {
             connection = buildConnection();
             client.getRemoteConnections().add(connection);
 
-            for (var upload : enrollRequest.images()) {
+            FilterResult filter = filterValidImages(client, enrollRequest.images());
+            if (filter.valid().isEmpty()) {
+                throw new BiometricOperationException(
+                        "No usable faces found in any of the provided images.");
+            }
+
+            for (var upload : filter.valid()) {
                 var face = new NFace();
                 face.setFileName(upload.uploadedFile().toString());
                 subject.getFaces().add(face);
@@ -69,7 +76,7 @@ public class FaceService {
             byte[] template = subject.getTemplateBuffer().toByteArray();
 
             List<FacePersistenceService.ImageUpload> uploads = new ArrayList<>();
-            for (var upload : enrollRequest.images()) {
+            for (var upload : filter.valid()) {
                 uploads.add(new FacePersistenceService.ImageUpload(
                         Files.readAllBytes(upload.uploadedFile()),
                         upload.fileName(),
@@ -77,10 +84,12 @@ public class FaceService {
             }
             facePersistenceService.persist(subjectUuid, template, uploads);
 
-            String message = String.format("Enrollment successful. Subject ID: %s", subjectUuid);
+            String message = String.format(
+                    "Enrollment successful. Subject ID: %s. %d/%d image(s) accepted.",
+                    subjectUuid, filter.valid().size(), enrollRequest.images().size());
             logger.info(message);
 
-            return new EnrollResponse(subjectUuid.toString(), message);
+            return new EnrollResponse(subjectUuid.toString(), message, filter.rejected());
 
         } catch (RuntimeException e) {
             throw e;
@@ -91,6 +100,33 @@ public class FaceService {
             if (connection != null) connection.dispose();
             nFaces.forEach(NFace::dispose);
         }
+    }
+
+    private record FilterResult(List<FileUpload> valid, List<String> rejected) {}
+
+    private FilterResult filterValidImages(NBiometricClient client, List<FileUpload> uploads) {
+        List<FileUpload> valid = new ArrayList<>();
+        List<String> rejected = new ArrayList<>();
+        for (var upload : uploads) {
+            NBiometricTask createTask = null;
+            try (var tempSubject = new NSubject()) {
+                var face = new NFace();
+                face.setFileName(upload.uploadedFile().toString());
+                tempSubject.getFaces().add(face);
+                createTask = client.createTask(EnumSet.of(NBiometricOperation.CREATE_TEMPLATE), tempSubject);
+                client.performTask(createTask);
+                if (createTask.getStatus() == NBiometricStatus.OK) {
+                    valid.add(upload);
+                    logger.infof("Image '%s' accepted for enrollment", upload.fileName());
+                } else {
+                    rejected.add(upload.fileName());
+                    logger.infof("Image '%s' skipped: status=%s", upload.fileName(), createTask.getStatus());
+                }
+            } finally {
+                if (createTask != null) createTask.dispose();
+            }
+        }
+        return new FilterResult(valid, rejected);
     }
 
     public List<IdentifyResponse> identify(ImageRequest imageRequest) {

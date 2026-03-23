@@ -8,6 +8,8 @@ import io.quarkus.test.InjectMock;
 import io.quarkus.test.junit.QuarkusTest;
 import org.junit.jupiter.api.Test;
 
+import java.util.List;
+
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.*;
 import static org.mockito.ArgumentMatchers.any;
@@ -22,7 +24,7 @@ class FaceResourceEnrollTest {
     @Test
     void enroll_withSingleImage_returns201() {
         when(service.enroll(any(EnrollRequest.class)))
-                .thenReturn(new EnrollResponse("abc-123", "Enrollment successful. Subject ID: abc-123"));
+                .thenReturn(new EnrollResponse("abc-123", "Enrollment successful. Subject ID: abc-123. 1/1 image(s) accepted.", List.of()));
 
         given()
                 .multiPart("images", "face.jpg", new byte[]{0x00}, "application/octet-stream")
@@ -30,13 +32,13 @@ class FaceResourceEnrollTest {
                 .then()
                 .statusCode(201)
                 .body("uuid", equalTo("abc-123"))
-                .body("message", equalTo("Enrollment successful. Subject ID: abc-123"));
+                .body("rejectedImages", empty());
     }
 
     @Test
     void enroll_withMultipleImages_callsServiceOnce() {
         when(service.enroll(any(EnrollRequest.class)))
-                .thenReturn(new EnrollResponse("abc-123", "Enrollment successful. Subject ID: abc-123"));
+                .thenReturn(new EnrollResponse("abc-123", "Enrollment successful. Subject ID: abc-123. 2/2 image(s) accepted.", List.of()));
 
         given()
                 .multiPart("images", "face1.jpg", new byte[]{0x00}, "application/octet-stream")
@@ -51,7 +53,7 @@ class FaceResourceEnrollTest {
     @Test
     void enroll_responseIsJson() {
         when(service.enroll(any(EnrollRequest.class)))
-                .thenReturn(new EnrollResponse("uuid-1", "ok"));
+                .thenReturn(new EnrollResponse("uuid-1", "ok", List.of()));
 
         given()
                 .multiPart("images", "face.jpg", new byte[]{0x00}, "application/octet-stream")
@@ -68,6 +70,38 @@ class FaceResourceEnrollTest {
                 .when().post("/v1/faces/enroll")
                 .then()
                 .statusCode(400);
+    }
+
+    @Test
+    void enroll_withPartiallyValidImages_returns201WithRejectedNames() {
+        when(service.enroll(any(EnrollRequest.class)))
+                .thenReturn(new EnrollResponse("abc-123",
+                        "Enrollment successful. Subject ID: abc-123. 1/3 image(s) accepted.",
+                        List.of("face2.jpg", "face3.jpg")));
+
+        given()
+                .multiPart("images", "face1.jpg", new byte[]{0x00}, "application/octet-stream")
+                .multiPart("images", "face2.jpg", new byte[]{0x01}, "application/octet-stream")
+                .multiPart("images", "face3.jpg", new byte[]{0x02}, "application/octet-stream")
+                .when().post("/v1/faces/enroll")
+                .then()
+                .statusCode(201)
+                .body("message", containsString("1/3 image(s) accepted."))
+                .body("rejectedImages", hasItems("face2.jpg", "face3.jpg"));
+    }
+
+    @Test
+    void enroll_whenNoValidFaceFound_returns422() {
+        when(service.enroll(any(EnrollRequest.class)))
+                .thenThrow(new BiometricOperationException("No usable faces found in any of the provided images."));
+
+        given()
+                .multiPart("images", "face1.jpg", new byte[]{0x00}, "application/octet-stream")
+                .multiPart("images", "face2.jpg", new byte[]{0x01}, "application/octet-stream")
+                .when().post("/v1/faces/enroll")
+                .then()
+                .statusCode(422)
+                .body("message", equalTo("No usable faces found in any of the provided images."));
     }
 
     @Test
