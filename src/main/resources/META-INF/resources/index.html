@@ -400,7 +400,9 @@
     <li>Múltiplos arquivos podem ser adicionados em etapas; duplicatas (mesmo nome e tamanho) são ignoradas.</li>
     <li>Thumbnails de cada imagem selecionada são exibidos com um botão <strong>×</strong> para remover individualmente.</li>
     <li>Ao clicar em <strong>Realizar Enroll</strong>, todas as imagens são enviadas como <code>multipart/form-data</code> com o campo <code>images</code>.</li>
-    <li>Em caso de sucesso, o <strong>Subject ID</strong> (UUID) gerado e a mensagem de confirmação são exibidos.</li>
+    <li>A API valida cada imagem individualmente antes do cadastro: imagens sem face detectável são automaticamente ignoradas e listadas em <code>rejectedImages</code>.</li>
+    <li>Em caso de sucesso, o <strong>Subject ID</strong> (UUID), a mensagem de confirmação e a lista de imagens rejeitadas (se houver) são exibidos.</li>
+    <li>Se nenhuma imagem contiver uma face detectável, a API retorna erro 422.</li>
     <li>Em caso de erro, o status HTTP e o corpo da resposta são exibidos.</li>
   </ul>
 
@@ -615,10 +617,16 @@
       const data = await res.json();
 
       if (res.ok) {
+        const rejected = Array.isArray(data.rejectedImages) && data.rejectedImages.length > 0
+          ? `<br/><strong>&#x26A0;&#xFE0F; Imagens rejeitadas (sem face detectável):</strong><ul style="margin-top:0.35rem;padding-left:1rem;list-style:disc">` +
+            data.rejectedImages.map(n => `<li style="color:#fbbf24;font-size:0.8rem">${escapeHtml(n)}</li>`).join('') +
+            `</ul>`
+          : '';
         showResult(enrollResult, 'success',
           `<strong>&#x2705; Enroll realizado com sucesso</strong><br/>` +
           `<br/><strong>Subject ID:</strong><br/><pre>${escapeHtml(data.uuid)}</pre>` +
-          `<br/><strong>Mensagem:</strong><br/><pre>${escapeHtml(data.message)}</pre>`
+          `<br/><strong>Mensagem:</strong><br/><pre>${escapeHtml(data.message)}</pre>` +
+          rejected
         );
       } else {
         showResult(enrollResult, 'error',
