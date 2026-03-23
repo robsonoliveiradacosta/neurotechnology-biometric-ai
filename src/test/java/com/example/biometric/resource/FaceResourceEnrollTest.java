@@ -2,6 +2,7 @@ package com.example.biometric.resource;
 
 import com.example.biometric.dto.request.EnrollRequest;
 import com.example.biometric.dto.response.EnrollResponse;
+import com.example.biometric.exception.BiometricOperationException;
 import com.example.biometric.service.FaceService;
 import io.quarkus.test.InjectMock;
 import io.quarkus.test.junit.QuarkusTest;
@@ -67,6 +68,19 @@ class FaceResourceEnrollTest {
                 .when().post("/v1/faces/enroll")
                 .then()
                 .statusCode(400);
+    }
+
+    @Test
+    void enroll_whenBiometricOperationFails_returns422() {
+        when(service.enroll(any(EnrollRequest.class)))
+                .thenThrow(new BiometricOperationException("Enrollment was unsuccessful. Status: OBJECT_NOT_FOUND."));
+
+        given()
+                .multiPart("images", "face.jpg", new byte[]{0x00}, "application/octet-stream")
+                .when().post("/v1/faces/enroll")
+                .then()
+                .statusCode(422)
+                .body("message", equalTo("Enrollment was unsuccessful. Status: OBJECT_NOT_FOUND."));
     }
 
     @Test

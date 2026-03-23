@@ -2,6 +2,7 @@ package com.example.biometric.resource;
 
 import com.example.biometric.dto.request.EnrollRequest;
 import com.example.biometric.dto.request.ImageRequest;
+import com.example.biometric.exception.BiometricOperationException;
 import com.example.biometric.service.FaceService;
 import jakarta.inject.Inject;
 import jakarta.validation.Valid;
@@ -21,7 +22,13 @@ public class FaceResource {
     @POST
     @Consumes(MediaType.MULTIPART_FORM_DATA)
     public Response enroll(@Valid EnrollRequest request) {
-        return Response.status(Response.Status.CREATED).entity(service.enroll(request)).build();
+        try {
+            return Response.status(Response.Status.CREATED).entity(service.enroll(request)).build();
+        } catch (BiometricOperationException e) {
+            return Response.status(422)
+                    .entity(new com.example.biometric.dto.response.EnrollResponse(null, e.getMessage()))
+                    .build();
+        }
     }
 
     @Path("/identify")

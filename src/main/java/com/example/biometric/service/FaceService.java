@@ -5,6 +5,7 @@ import com.example.biometric.dto.request.ImageRequest;
 import com.example.biometric.dto.response.EnrollResponse;
 import com.example.biometric.dto.response.IdentifyResponse;
 import com.example.biometric.dto.response.MatchLevel;
+import com.example.biometric.exception.BiometricOperationException;
 import com.neurotec.biometrics.*;
 import com.neurotec.biometrics.client.NBiometricClient;
 import com.neurotec.biometrics.client.NClusterBiometricConnection;
@@ -59,25 +60,25 @@ public class FaceService {
             task = client.createTask(EnumSet.of(NBiometricOperation.ENROLL), subject);
             client.performTask(task);
 
-            String message;
-            if (task.getStatus() == NBiometricStatus.OK) {
-                byte[] template = subject.getTemplateBuffer().toByteArray();
-
-                List<FacePersistenceService.ImageUpload> uploads = new ArrayList<>();
-                for (var upload : enrollRequest.images()) {
-                    uploads.add(new FacePersistenceService.ImageUpload(
-                            Files.readAllBytes(upload.uploadedFile()),
-                            upload.fileName(),
-                            upload.contentType()));
-                }
-                facePersistenceService.persist(subjectUuid, template, uploads);
-
-                message = String.format("Enrollment successful. Subject ID: %s", subjectUuid);
-                logger.info(message);
-            } else {
+            if (task.getStatus() != NBiometricStatus.OK) {
                 logTaskFailure("Enrollment", task);
-                message = String.format("Enrollment was unsuccessful. Status: %s.", task.getStatus());
+                throw new BiometricOperationException(
+                        String.format("Enrollment was unsuccessful. Status: %s.", task.getStatus()));
             }
+
+            byte[] template = subject.getTemplateBuffer().toByteArray();
+
+            List<FacePersistenceService.ImageUpload> uploads = new ArrayList<>();
+            for (var upload : enrollRequest.images()) {
+                uploads.add(new FacePersistenceService.ImageUpload(
+                        Files.readAllBytes(upload.uploadedFile()),
+                        upload.fileName(),
+                        upload.contentType()));
+            }
+            facePersistenceService.persist(subjectUuid, template, uploads);
+
+            String message = String.format("Enrollment successful. Subject ID: %s", subjectUuid);
+            logger.info(message);
 
             return new EnrollResponse(subjectUuid.toString(), message);
 
